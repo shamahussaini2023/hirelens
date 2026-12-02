@@ -1,0 +1,27 @@
+# Infrastructure for HireLens. Start with:  docker compose up -d
+# Postgres = durable memory (LangGraph checkpoints + app tables). Qdrant = vector store for resumes.
+# Ports are shifted (5433, 6335) so they don't clash with other course containers on 5432/6333.
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: hirelens-postgres
+    environment:
+      POSTGRES_USER: hirelens
+      POSTGRES_PASSWORD: hirelens
+      POSTGRES_DB: hirelens
+    ports: ["5433:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hirelens"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: hirelens-qdrant
+    ports: ["6335:6333"]
+    volumes: [qdrant:/qdrant/storage]
+    restart: unless-stopped
+volumes:
+  pgdata:
+  qdrant:

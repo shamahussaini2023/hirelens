@@ -1,0 +1,31 @@
+{
+  "description": "Golden expectations for the sample JD + 6 sample resumes (data/sample). Labels were set by a human reading each resume.",
+  "labels": {
+    "priya-sharma": "strong",
+    "vikram-rao": "strong",
+    "arjun-mehta": "maybe",
+    "sara-khan": "weak",
+    "rahul-verma": "weak",
+    "emily-chen": "weak"
+  },
+  "keyword_stuffers": ["rahul-verma"],
+  "jd_must_have_concepts": [
+    ["python"],
+    ["langgraph", "langchain", "orchestration", "agent"],
+    ["rag", "retrieval", "vector"],
+    ["evaluation", "observability", "langfuse", "langsmith"],
+    ["docker", "cloud", "aws", "deploy"]
+  ],
+  "retrieval_cases": [
+    {"candidate": "priya-sharma", "queries": ["Qdrant", "vector database", "hybrid search"], "must_contain": "Qdrant with hybrid BM25"},
+    {"candidate": "priya-sharma", "queries": ["LLM evaluation", "golden dataset", "LLM-as-judge"], "must_contain": "golden dataset"},
+    {"candidate": "priya-sharma", "queries": ["MCP", "Model Context Protocol", "tool integration"], "must_contain": "MCP server"},
+    {"candidate": "vikram-rao", "queries": ["vector database", "Pinecone", "retrieval"], "must_contain": "Pinecone"},
+    {"candidate": "vikram-rao", "queries": ["fine-tuning", "LoRA", "QLoRA"], "must_contain": "QLoRA for medical"},
+    {"candidate": "vikram-rao", "queries": ["human-in-the-loop", "LangGraph agents"], "must_contain": "human-in-the-loop"},
+    {"candidate": "arjun-mehta", "queries": ["pgvector", "embeddings", "RAG"], "must_contain": "pgvector similarity"},
+    {"candidate": "arjun-mehta", "queries": ["Kubernetes", "AWS", "Docker"], "must_contain": "AWS EKS"},
+    {"candidate": "sara-khan", "queries": ["Python", "machine learning"], "must_contain": "XGBoost"},
+    {"candidate": "emily-chen", "queries": ["chat UI", "AI assistant"], "must_contain": "streaming chat UI"}
+  ]
+}
