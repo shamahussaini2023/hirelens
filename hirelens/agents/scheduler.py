@@ -50,21 +50,46 @@ def _parse(result) -> dict:
     return {"message": str(result)}
 
 
+async def _call(tool, args: dict) -> dict:
+    """Call an MCP tool and turn a server-side refusal into a Python exception.
+    The adapter returns tool errors as plain text ("Error executing tool ..."), not as an
+    exception, so without this check a refused booking would look like a success."""
+    res = _parse(await tool.ainvoke(args))
+    msg = res.get("message", "")
+    if "status" not in res and (msg.startswith("Error") or "error" in msg.lower()):
+        raise RuntimeError(msg.removeprefix("Error executing tool ").strip())
+    return res
+
+
 async def _book_all(run_id: str, people: list[dict]) -> list[dict]:
     tools = {t.name: t for t in await _client().get_tools()}       # discovery: ask the server what it offers
     slots = _parse(await tools["list_open_slots"].ainvoke({"days_ahead": 5}))["slots"]
     out = []
     for person, slot in zip(people, slots):
         try:
-            res = _parse(await tools["book_interview"].ainvoke({
+            res = await _call(tools["book_interview"], {
                 "auth_token": env("HIRELENS_MCP_TOKEN"), "run_id": run_id,
                 "candidate_id": person["candidate_id"], "candidate_name": person["name"],
-                "email": person.get("email") or "", "slot": slot, "invite_text": person["invite_message"]}))
-            out.append({"candidate_id": person["candidate_id"], "name": person["name"], **res})
+                "email": person.get("email") or "", "slot": slot, "invite_text": person["invite_message"]})
+            booking = {"candidate_id": person["candidate_id"], "name": person["name"], **res}
         except Exception as exc:                      # the server refused (auth/approval) or failed
             out.append({"candidate_id": person["candidate_id"], "name": person["name"],
                         "status": "failed", "error": str(exc)[:300]})
+            continue
+        booking.update(await _send_invite(tools, run_id, person["candidate_id"]))
+        out.append(booking)
     return out
+
+
+async def _send_invite(tools: dict, run_id: str, candidate_id: str) -> dict:
+    """Second MCP call: email the invite. A mail failure must NOT undo the booking, so we
+    record it as email_status='failed' and move on (the recruiter can resend later)."""
+    try:
+        res = await _call(tools["send_invite_email"], {
+            "auth_token": env("HIRELENS_MCP_TOKEN"), "run_id": run_id, "candidate_id": candidate_id})
+        return {"email_status": res.get("status", "sent"), "email_to": res.get("to", "")}
+    except Exception as exc:
+        return {"email_status": "failed", "email_error": str(exc)[:300]}
 
 
 def book_interviews(run_id: str, people: list[dict]) -> list[dict]:

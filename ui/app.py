@@ -15,6 +15,7 @@ import pandas as pd
 import streamlit as st
 
 from hirelens import db, service
+from hirelens.config import env
 from hirelens.rag.parsing import read_text
 
 st.set_page_config(page_title="HireLens", page_icon="🔎", layout="wide")
@@ -181,10 +182,22 @@ with tab_interviews:
     rows = db.query("SELECT * FROM interviews WHERE run_id=%s ORDER BY slot", (run_id,))
     if not rows and not plans:
         st.info("Interviews appear here after you approve candidates.")
+    if rows:
+        sent = sum(b["status"] == "invite_sent" for b in rows)
+        c1, c2 = st.columns([3, 1])
+        c1.markdown(f"**{sent} of {len(rows)}** invite emails sent (to the Mailpit test inbox, no real mail leaves your PC)")
+        c2.link_button("📬 Open inbox", env("MAILPIT_URL", "http://localhost:8025"), width="stretch")
     for b in rows:
         st.markdown(f"### {b['candidate_name']} · {b['slot']}")
+        if b["status"] == "invite_sent":
+            st.success(f"✉️ Invite emailed to {b['email']}")
+        elif b["status"] == "cancelled":
+            st.warning("Interview cancelled")
+        else:                                   # booked, but the email failed or hasn't gone yet
+            st.error(f"Booked, but the invite email was not sent to {b['email'] or '(no email on resume)'}. "
+                     "Check that Mailpit is running (docker compose up -d), see the Agent timeline for the error.")
         st.caption(f"Interviewer: {b['interviewer']} · status: {b['status']} · booked via the MCP scheduling server")
-        st.text_area("Invite (queued in outbox)", b["invite_text"], key=f"inv{b['id']}", height=110)
+        st.text_area("Invite text", b["invite_text"], key=f"inv{b['id']}", height=110)
         plan = plans.get(b["candidate_id"])
         if plan:
             st.markdown("**Tailored questions**\n" + "\n".join(f"{i+1}. {q['question']}  \n   _probes: {q['targets']}_"

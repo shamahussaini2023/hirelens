@@ -18,7 +18,9 @@ from __future__ import annotations
 
 import hmac
 import os
+import smtplib
 from datetime import datetime, timedelta, timezone
+from email.message import EmailMessage
 
 from mcp.server.fastmcp import FastMCP
 
@@ -71,7 +73,40 @@ def book_interview(auth_token: str, run_id: str, candidate_id: str, candidate_na
                (run_id, candidate_id, candidate_name, email, slot, interviewer, invite_text))
     return {"status": "booked", "slot": slot, "interviewer": interviewer,
             "meeting_link": f"https://meet.example.com/hl-{run_id[:6]}-{candidate_id[:12]}",
-            "email": "invite queued in outbox (demo: not actually sent)"}
+            "email": "invite queued; call send_invite_email to send it"}
+
+
+@mcp.tool()
+def send_invite_email(auth_token: str, run_id: str, candidate_id: str) -> dict:
+    """Email the interview invite to an APPROVED candidate who already has a booked interview.
+    Sends real SMTP (to the Mailpit test server by default) and marks the interview 'invite_sent'."""
+    _check_token(auth_token)
+    if not db.query("SELECT 1 FROM approvals WHERE run_id=%s AND candidate_id=%s", (run_id, candidate_id)):
+        raise PermissionError(f"{candidate_id} was not approved by the recruiter for run {run_id}")
+    rows = db.query("SELECT * FROM interviews WHERE run_id=%s AND candidate_id=%s AND status <> 'cancelled'",
+                    (run_id, candidate_id))
+    if not rows:
+        raise ValueError(f"{candidate_id} has no booked interview; call book_interview first")
+    iv = rows[0]
+    if iv["status"] == "invite_sent":                # idempotent: never email the same person twice
+        return {"status": "already_sent", "to": iv["email"]}
+    if not iv["email"]:
+        raise ValueError(f"{candidate_id} has no email address on their resume")
+
+    msg = EmailMessage()                              # Python's standard library builds the email
+    msg["From"] = env("MAIL_FROM", "HireLens Recruiting <recruiting@hirelens.local>")
+    msg["To"] = iv["email"]
+    msg["Subject"] = f"Interview invitation - {iv['slot']}"
+    link = f"https://meet.example.com/hl-{run_id[:6]}-{candidate_id[:12]}"
+    msg.set_content(f"{iv['invite_text']}\n\nWhen: {iv['slot']} (45 minutes)\nInterviewer: {iv['interviewer']}\n"
+                    f"Meeting link: {link}\n\nPlease reply to confirm.\n\n- HireLens Recruiting")
+    try:
+        with smtplib.SMTP(env("SMTP_HOST", "localhost"), int(env("SMTP_PORT", "1025")), timeout=10) as smtp:
+            smtp.send_message(msg)                    # SMTP = the protocol every mail server speaks
+    except OSError as exc:                            # mail server down: keep the booking, report clearly
+        raise ConnectionError(f"mail server unreachable ({exc}); the booking is kept, retry later") from exc
+    db.execute("UPDATE interviews SET status='invite_sent' WHERE id=%s", (iv["id"],))
+    return {"status": "sent", "to": iv["email"], "subject": msg["Subject"]}
 
 
 @mcp.tool()

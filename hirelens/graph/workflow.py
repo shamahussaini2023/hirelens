@@ -186,6 +186,11 @@ def scheduler(state: HiringState) -> dict:
     for b in bookings:
         if b.get("status") in ("booked", "already_booked"):
             emit(run_id, "scheduler", f"{b['name']}: interview {b['slot']} with {b.get('interviewer', '?')}", data=b)
+            if b.get("email_status") in ("sent", "already_sent"):
+                emit(run_id, "scheduler", f"{b['name']}: invite emailed to {b.get('email_to')}", data=b)
+            else:
+                emit(run_id, "scheduler", f"{b['name']}: invite email failed: {b.get('email_error')}",
+                     kind="error", data=b)
         else:
             emit(run_id, "scheduler", f"{b['name']}: booking refused/failed: {b.get('error')}", kind="error", data=b)
     return {"bookings": bookings}
